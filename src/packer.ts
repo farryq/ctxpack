@@ -10,8 +10,62 @@ export interface PackedFile {
   content: string;
 }
 
+export interface ModelPreset {
+  id: string;
+  defaultBudget: number;
+  inputUsdPer1M: number;
+}
+
+export const MODEL_PRESETS: Record<string, ModelPreset> = {
+  claude: { id: "claude-sonnet-4-5", defaultBudget: 120_000, inputUsdPer1M: 3.0 },
+  gpt4o: { id: "gpt-4o", defaultBudget: 80_000, inputUsdPer1M: 2.5 },
+  deepseek: { id: "deepseek-r1", defaultBudget: 48_000, inputUsdPer1M: 0.55 },
+  gemini: { id: "gemini-2.5-pro", defaultBudget: 250_000, inputUsdPer1M: 1.25 },
+};
+
+export function resolveModelPreset(name?: string): ModelPreset {
+  if (!name) return MODEL_PRESETS.claude;
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (key.includes("deepseek")) return MODEL_PRESETS.deepseek;
+  if (key.includes("gpt")) return MODEL_PRESETS.gpt4o;
+  if (key.includes("gemini")) return MODEL_PRESETS.gemini;
+  return MODEL_PRESETS.claude;
+}
+
+export function loadIgnorePatterns(rootDir: string): string[] {
+  const patterns: string[] = [];
+  for (const fname of [".gitignore", ".ctxpackignore"]) {
+    const fp = path.join(rootDir, fname);
+    if (!fs.existsSync(fp)) continue;
+    for (const raw of fs.readFileSync(fp, "utf8").split(/\r?\n/)) {
+      const t = raw.trim();
+      if (!t || t.startsWith("#") || t.startsWith("!")) continue;
+      patterns.push(t);
+    }
+  }
+  return patterns;
+}
+
+function isIgnoredByPatterns(relPath: string, patterns: string[]): boolean {
+  const norm = relPath.replace(/\\/g, "/");
+  const base = path.posix.basename(norm);
+  for (const pat of patterns) {
+    const clean = pat.replace(/^\/+|\/+$/g, "");
+    if (!clean) continue;
+    if (norm === clean || norm.startsWith(`${clean}/`) || norm.includes(`/${clean}/`) || base === clean) {
+      return true;
+    }
+    if (clean.includes("*")) {
+      const re = new RegExp("^" + clean.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+      if (re.test(norm) || re.test(base)) return true;
+    }
+  }
+  return false;
+}
+
 export interface PackOptions {
   budgetTokens?: number;
+  model?: string;
   compress?: boolean;
   signaturesOnly?: boolean;
   includeTests?: boolean;
@@ -21,12 +75,14 @@ export interface PackOptions {
 
 export interface PackResult {
   rootDir: string;
+  model: string;
   budgetTokens: number;
   totalCandidateFiles: number;
   includedFiles: PackedFile[];
   omittedFiles: Array<{ relPath: string; tokens: number; score: number }>;
   totalRawTokens: number;
   totalPackedTokens: number;
+  estimatedInputUsd: number;
   savedTokens: number;
   savedPct: number;
 }
@@ -116,7 +172,9 @@ export function extractLocalImports(content: string, relPath: string, allRelSet:
 
 export function packRepository(targetDir: string, options: PackOptions = {}): PackResult {
   const absRoot = path.resolve(targetDir);
-  const budgetTokens = options.budgetTokens ?? 32_000;
+  const preset = resolveModelPreset(options.model);
+  const budgetTokens = options.budgetTokens ?? (options.model ? preset.defaultBudget : 32_000);
+  const ignorePatterns = loadIgnorePatterns(absRoot);
   const rawFiles: Array<{ relPath: string; content: string }> = [];
 
   const walk = (dir: string) => {
@@ -124,11 +182,12 @@ export function packRepository(targetDir: string, options: PackOptions = {}): Pa
       if (SKIP_DIRS.has(e.name)) continue;
       if (!options.includeTests && e.isDirectory() && TEST_DIRS.has(e.name.toLowerCase())) continue;
       const full = path.join(dir, e.name);
+      const rel = path.relative(absRoot, full).replace(/\\/g, "/");
+      if (isIgnoredByPatterns(rel, ignorePatterns)) continue;
       if (e.isDirectory()) {
         walk(full);
       } else if (e.isFile()) {
         if (SKIP_FILES.has(e.name)) continue;
-        const rel = path.relative(absRoot, full).replace(/\\/g, "/");
         if (!options.includeTests && /\.(?:test|spec)\.[^.]+$/i.test(e.name)) continue;
         const ext = path.extname(e.name).toLowerCase();
         if (CODE_EXTS.has(ext) || e.name.toLowerCase() === "dockerfile") {
@@ -222,17 +281,20 @@ export function packRepository(targetDir: string, options: PackOptions = {}): Pa
 
   const totalRawTokens = scored.reduce((s, f) => s + f.rawTokens, 0);
   const totalPackedTokens = includedFiles.reduce((s, f) => s + f.packedTokens, 0);
+  const estimatedInputUsd = Number(((totalPackedTokens / 1_000_000) * preset.inputUsdPer1M).toFixed(4));
   const savedTokens = Math.max(0, totalRawTokens - totalPackedTokens);
   const savedPct = totalRawTokens > 0 ? Number(((savedTokens / totalRawTokens) * 100).toFixed(1)) : 0;
 
   return {
     rootDir: absRoot,
+    model: preset.id,
     budgetTokens,
     totalCandidateFiles: scored.length,
     includedFiles,
     omittedFiles,
     totalRawTokens,
     totalPackedTokens,
+    estimatedInputUsd,
     savedTokens,
     savedPct,
   };
