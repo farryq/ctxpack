@@ -71,6 +71,8 @@ export interface PackOptions {
   includeTests?: boolean;
   query?: string;
   entry?: string;
+  exclude?: string[];
+  maxFiles?: number;
 }
 
 export interface PackResult {
@@ -174,7 +176,7 @@ export function packRepository(targetDir: string, options: PackOptions = {}): Pa
   const absRoot = path.resolve(targetDir);
   const preset = resolveModelPreset(options.model);
   const budgetTokens = options.budgetTokens ?? (options.model ? preset.defaultBudget : 32_000);
-  const ignorePatterns = loadIgnorePatterns(absRoot);
+  const ignorePatterns = [...loadIgnorePatterns(absRoot), ...(options.exclude ?? [])];
   const rawFiles: Array<{ relPath: string; content: string }> = [];
 
   const walk = (dir: string) => {
@@ -271,6 +273,10 @@ export function packRepository(targetDir: string, options: PackOptions = {}): Pa
   let usedTokens = 0;
 
   for (const item of scored) {
+    if (options.maxFiles !== undefined && includedFiles.length >= options.maxFiles) {
+      omittedFiles.push({ relPath: item.relPath, tokens: item.packedTokens, score: item.score });
+      continue;
+    }
     if (usedTokens + item.packedTokens <= budgetTokens) {
       includedFiles.push(item);
       usedTokens += item.packedTokens;

@@ -32,18 +32,29 @@ function argVal(args: string[], flag: string): string | undefined {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.includes("-h") || args.includes("--help")) {
-    console.log(`ctxpack v0.2.0 — Smart token-budget repository context packer for LLMs
+    console.log(`ctxpack v0.3.0 — Smart token-budget repository context packer for LLMs
 
 Usage:
   ctxpack [dir] [--budget 32000] [--model claude|gpt4o|deepseek|gemini]
           [--format xml|markdown|json|summary] [--compress] [--signatures]
-          [--entry <relPath>] [--query "<keywords>"] [--include-tests]
+          [--entry <relPath>] [--query "<keywords>"] [--exclude <glob>] [--max-files <n>] [--include-tests]
           [--copy | -c] [--out <file>]`);
     return;
   }
 
   const budgetRaw = argVal(args, "--budget") ?? argVal(args, "-b");
   const budgetTokens = budgetRaw && Number.isFinite(Number(budgetRaw)) ? Number(budgetRaw) : undefined;
+  const maxFilesRaw = argVal(args, "--max-files");
+  const maxFiles = maxFilesRaw && Number.isFinite(Number(maxFilesRaw)) ? Number(maxFilesRaw) : undefined;
+  const exclude: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--exclude" && args[i + 1]) {
+      for (const p of args[i + 1].split(",")) {
+        const trimmed = p.trim();
+        if (trimmed) exclude.push(trimmed);
+      }
+    }
+  }
   const model = argVal(args, "--model") ?? argVal(args, "-m");
   const format = (argVal(args, "--format") ?? argVal(args, "-f") ?? "xml").toLowerCase();
   const outPath = argVal(args, "--out") ?? argVal(args, "-o");
@@ -58,10 +69,10 @@ Usage:
     args.find(
       (a, i) =>
         !a.startsWith("-") &&
-        !["--budget", "-b", "--model", "-m", "--format", "-f", "--out", "-o", "--entry", "--query", "-q"].includes(args[i - 1] ?? "")
+        !["--budget", "-b", "--model", "-m", "--format", "-f", "--out", "-o", "--entry", "--query", "-q", "--exclude", "--max-files"].includes(args[i - 1] ?? "")
     ) ?? ".";
 
-  const res = packRepository(target, { budgetTokens, model, compress, signaturesOnly, includeTests, query, entry });
+  const res = packRepository(target, { budgetTokens, model, compress, signaturesOnly, includeTests, query, entry, exclude, maxFiles });
 
   let rendered: string;
   if (format === "json") {

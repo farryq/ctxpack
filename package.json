@@ -1,6 +1,6 @@
 {
   "name": "@farryq/ctxpack",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Smart token-budget repository context packer for Claude, GPT & DeepSeek — ranks files by import-graph centrality & query relevance, supports --entry dependency closure and --signatures skeleton mode to fit any repo into your exact token budget.",
   "type": "module",
   "license": "MIT",
