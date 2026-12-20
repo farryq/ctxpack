@@ -1,0 +1,28 @@
+name: "ctxpack Token-Budget Context Packer"
+description: "Pack repository context ranked by import-graph centrality into an exact LLM token budget."
+author: "farryq"
+branding:
+  icon: "package"
+  color: "purple"
+inputs:
+  directory:
+    description: "Repository directory to pack"
+    required: false
+    default: "."
+  budget:
+    description: "Token budget"
+    required: false
+    default: "32000"
+  out:
+    description: "Output file path"
+    required: false
+    default: "context.xml"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        npx -y @farryq/ctxpack@0.4.0 "${{ inputs.directory }}" --budget "${{ inputs.budget }}" --out "${{ inputs.out }}"

@@ -26,6 +26,16 @@ npx @farryq/ctxpack . --signatures --budget 12000 --format markdown
 npx @farryq/ctxpack . --query "auth jwt middleware" --budget 20000 --format summary
 ```
 
+## GitHub Actions
+
+```yaml
+- uses: farryq/ctxpack@v0.4.0
+  with:
+    directory: .
+    budget: "32000"
+    out: context.xml
+```
+
 ## Related AI Coding Agent Tools
 
 - **Debug Agent Trajectories & Tool Loops**: [`@farryq/agenttrace`](https://github.com/farryq/agenttrace)
